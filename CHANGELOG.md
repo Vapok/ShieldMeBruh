@@ -1,9 +1,12 @@
-# 2.1.7 - Valheim 1.0.30 Update & Dependency Alignment
-* **Compatibility**: Updated dependencies for Valheim 1.0.30 stability.
+# 2.1.8 - Valheim 1.0.32 Update & Dependency Alignment
+* **Compatibility**: Updated Jotunn to 2.30.3 and dependencies for Valheim 1.0.32 stability.
 
 <details>
 <summary><b>2.0 Changelog History (Valheim Release)</b> (<i>click to expand</i>)</summary>
 
+
+### 2.1.7 - Valheim 1.0.30 Update & Dependency Alignment
+* **Compatibility**: Updated dependencies for Valheim 1.0.30 stability.
 ### 2.1.6 - Valheim 1.0.21 Update & Auto-Shield Fixes
 * **Auto-Shield Stability**: Fixed rare errors when equipping or unequipping weapons with custom inventory UI mods.
 * **Documentation**: Added AI transparency audit disclosure to README.
