@@ -1,3 +1,8 @@
+# 2.1.9 - Store Packaging & Dependency Alignment
+* **Dual-Flavor Store Build Pipeline**:
+  * Updated internalized dependency `Vapok.Valheim.Common` to `3.1032.2`.
+  * Added MSBuild `StoreTarget=Hexium` configuration so Thunderstore `Release` builds link the clean public NuGet package while Hexium, Nexus Mods, and GitHub Releases link the guarded `Hexium` build.
+
 # 2.1.8 - Valheim 1.0.32 Update & Dependency Alignment
 * **Dependency & Engine Alignment**:
   * Updated internalized dependency `Vapok.Valheim.Common` to 3.1032.1.

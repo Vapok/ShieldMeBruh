@@ -18,6 +18,10 @@
         <VALHEIM_INSTALL>$(ReferencesRoot)\Valheim\1.0.32</VALHEIM_INSTALL>
         <BEPINEX_PATH>$(ReferencesRoot)\BepInEx\5.4.2360\BepInEx</BEPINEX_PATH>
         <ReleaseRoot>/home/vapok/Modding/Releases</ReleaseRoot>
+        <StoreTarget Condition="'$(StoreTarget)' == ''">Thunderstore</StoreTarget>
+        <VapokCommonHexiumDll Condition="'$(VapokCommonHexiumDll)' == ''">/home/vapok/Modding/Valheim/Vapok.Common/Vapok.Valheim.Common/bin/Hexium/net48/Vapok.Valheim.Common.dll</VapokCommonHexiumDll>
+        <ReleaseStagingDir Condition="'$(StoreTarget)' == 'Hexium'">$(ReleaseRoot)/$(MSBuildProjectName)-Hexium</ReleaseStagingDir>
+        <ReleaseStagingDir Condition="'$(StoreTarget)' != 'Hexium'">$(ReleaseRoot)/$(MSBuildProjectName)-Vapok</ReleaseStagingDir>
         <ModRoot>/home/vapok/Modding/Valheim/</ModRoot>
     </PropertyGroup>
     <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -42,6 +46,10 @@
         <WarningLevel>4</WarningLevel>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <NoWarn>MSB3245;MSB3243</NoWarn>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' and '$(StoreTarget)' == 'Hexium' ">
+        <OutputPath>bin\Release-Hexium\</OutputPath>
+        <IntermediateOutputPath>obj\Release-Hexium\</IntermediateOutputPath>
     </PropertyGroup>
     <ItemGroup>
         <Reference Include="0Harmony, Version=2.9.0.0, Culture=neutral, PublicKeyToken=null">
@@ -100,8 +108,11 @@
         <Reference Include="UnityEngine.UI">
             <HintPath>$(ReferencesRoot)\Valheim\1.0.32\Managed\UnityEngine.UI.dll</HintPath>
         </Reference>
-        <Reference Include="Vapok.Valheim.Common">
-            <HintPath>..\packages\Vapok.Valheim.Common.3.1032.1\lib\net48\Vapok.Valheim.Common.dll</HintPath>
+        <Reference Include="Vapok.Valheim.Common" Condition=" '$(StoreTarget)' == 'Hexium' ">
+            <HintPath>$(VapokCommonHexiumDll)</HintPath>
+        </Reference>
+        <Reference Include="Vapok.Valheim.Common" Condition=" '$(StoreTarget)' != 'Hexium' ">
+            <HintPath>..\packages\Vapok.Valheim.Common.3.1032.2\lib\net48\Vapok.Valheim.Common.dll</HintPath>
         </Reference>
         <Reference Include="YamlDotNet, Version=16.0.0.0, Culture=neutral, PublicKeyToken=ec19458f3c15af5e, processorArchitecture=MSIL">
             <HintPath>..\packages\YamlDotNet.16.3.0\lib\net47\YamlDotNet.dll</HintPath>
@@ -140,7 +151,7 @@
     <PropertyGroup>
         <DevPluginsFolder Condition="'$(DevPluginsFolder)' == ''">/home/vapok/Modding/Gale Profiles/Default/BepInEx/plugins</DevPluginsFolder>
     </PropertyGroup>
-    <Target Name="CopyToDev" AfterTargets="ILRepack" Condition="('$(Configuration)' == 'Debug' or '$(Configuration)' == 'Local' or '$(Configuration)' == 'Release') and Exists('$(DevPluginsFolder)')">
+    <Target Name="CopyToDev" AfterTargets="ILRepack" Condition="('$(Configuration)' == 'Debug' or '$(Configuration)' == 'Local' or '$(Configuration)' == 'Release') and Exists('$(DevPluginsFolder)') and '$(StoreTarget)' != 'Hexium'">
         <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DevPluginsFolder)/Vapok-$(ProjectName)" SkipUnchangedFiles="true" />
     </Target>
     <Target Name="Copy" AfterTargets="ILRepack" Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
@@ -148,9 +159,9 @@
             <TranslationFiles Include="$(ModRoot)/$(ProjectName)/Translations/*.json" />
             <PackageDocs Include="$(ModRoot)/$(ProjectName)/LICENSE.md;$(ModRoot)/$(ProjectName)/manifest.json;$(ModRoot)/$(ProjectName)/CHANGELOG.md;$(ModRoot)/$(ProjectName)/README.md;$(ModRoot)/$(ProjectName)/icon.png" />
         </ItemGroup>
-        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ReleaseRoot)/$(ProjectName)-Vapok/plugins" SkipUnchangedFiles="true" />
-        <Copy SourceFiles="@(TranslationFiles)" DestinationFolder="$(ReleaseRoot)/$(ProjectName)-Vapok/plugins/Translations" SkipUnchangedFiles="true" />
-        <Copy SourceFiles="@(PackageDocs)" DestinationFolder="$(ReleaseRoot)/$(ProjectName)-Vapok" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ReleaseStagingDir)/plugins" SkipUnchangedFiles="false" />
+        <Copy SourceFiles="@(TranslationFiles)" DestinationFolder="$(ReleaseStagingDir)/plugins/Translations" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(PackageDocs)" DestinationFolder="$(ReleaseStagingDir)" SkipUnchangedFiles="true" />
     </Target>
     <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
         <PropertyGroup>
@@ -158,6 +169,7 @@
         </PropertyGroup>
         <Error Condition="!Exists('..\packages\ILRepack.Lib.MSBuild.Task.2.0.44.1\build\ILRepack.Lib.MSBuild.Task.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\ILRepack.Lib.MSBuild.Task.2.0.44.1\build\ILRepack.Lib.MSBuild.Task.targets'))" />
         <Error Condition="!Exists('..\packages\JotunnLib.2.30.3\build\JotunnLib.props')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\JotunnLib.2.30.3\build\JotunnLib.props'))" />
+            <Error Condition="'$(StoreTarget)' == 'Hexium' and !Exists('$(VapokCommonHexiumDll)')" Text="Hexium Vapok.Valheim.Common.dll not found at $(VapokCommonHexiumDll). Run: dotnet build /home/vapok/Modding/Valheim/Vapok.Common/Vapok.Common.sln -c Hexium" />
     </Target>
     <Import Project="..\packages\ILRepack.Lib.MSBuild.Task.2.0.44.1\build\ILRepack.Lib.MSBuild.Task.targets" Condition="Exists('..\packages\ILRepack.Lib.MSBuild.Task.2.0.44.1\build\ILRepack.Lib.MSBuild.Task.targets')" />
     <Import Project="..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets" Condition="Exists('..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets')" />
