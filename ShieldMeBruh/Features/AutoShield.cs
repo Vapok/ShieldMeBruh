@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using BepInEx.Configuration;
@@ -22,12 +23,15 @@ public class AutoShieldSaveData
 
 public class AutoShield
 {
+    public const string CustomDataKey = "vapok.mods.shieldmebruh.selected";
+    private const string LegacyPlayerDataKey = "vapok.mods.shieldmebruh";
+
     private static readonly IDeserializer _yamlDeserializer = new DeserializerBuilder().Build();
     private static readonly ISerializer _yamlSerializer = new SerializerBuilder().Build();
 
     private InventoryGrid _activeInstance;
-
     private Sprite _shield;
+
     public Sprite Shield => _shield;
     public InventoryElement CurrentElement;
     public bool FeatureInitialized = false;
@@ -35,7 +39,7 @@ public class AutoShield
 
     public ConfigEntry<bool> EnableAutoShield;
     public ConfigEntry<bool> EnableAutoUnequip;
-    
+
     public AutoShield()
     {
         ConfigRegistry.Waiter.StatusChanged += (_, _) => RegisterConfigurationFile();
@@ -54,7 +58,197 @@ public class AutoShield
 
     public InventoryGrid GetActiveInstance()
     {
+        if (_activeInstance != null)
+            return _activeInstance;
+
+        if (InventoryGui.instance != null && InventoryGui.instance.m_playerGrid != null)
+        {
+            _activeInstance = InventoryGui.instance.m_playerGrid;
+        }
+
         return _activeInstance;
+    }
+
+    public static bool IsMarkedShield(ItemDrop.ItemData item)
+    {
+        return item != null &&
+               item.m_shared != null &&
+               item.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield &&
+               item.m_customData != null &&
+               item.m_customData.ContainsKey(CustomDataKey);
+    }
+
+    public static void SetShieldMarked(ItemDrop.ItemData item, bool marked)
+    {
+        if (item == null)
+            return;
+
+        if (marked)
+        {
+            if (item.m_customData == null)
+                item.m_customData = new Dictionary<string, string>();
+
+            item.m_customData[CustomDataKey] = "true";
+        }
+        else if (item.m_customData != null)
+        {
+            item.m_customData.Remove(CustomDataKey);
+        }
+    }
+
+    public void EnsureLegacyDataMigrated(Player player)
+    {
+        if (player == null || player != Player.m_localPlayer)
+            return;
+
+        if (player.m_customData == null || !player.m_customData.TryGetValue(LegacyPlayerDataKey, out string rawYaml))
+            return;
+
+        Inventory inventory = player.GetInventory();
+        if (inventory == null)
+            return;
+
+        bool alreadyHasMarkedShield = false;
+        List<ItemDrop.ItemData> allItems = inventory.GetAllItems();
+        if (allItems != null)
+        {
+            for (int i = 0; i < allItems.Count; i++)
+            {
+                if (IsMarkedShield(allItems[i]))
+                {
+                    alreadyHasMarkedShield = true;
+                    break;
+                }
+            }
+        }
+
+        if (!alreadyHasMarkedShield && !string.IsNullOrEmpty(rawYaml))
+        {
+            try
+            {
+                AutoShieldSaveData legacyData = _yamlDeserializer.Deserialize<AutoShieldSaveData>(rawYaml);
+                if (legacyData != null && legacyData.SavedElement.x >= 0 && legacyData.SavedElement.y >= 0)
+                {
+                    ItemDrop.ItemData legacyItem = inventory.GetItemAt(legacyData.SavedElement.x, legacyData.SavedElement.y);
+                    if (legacyItem != null && legacyItem.m_shared != null && legacyItem.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield)
+                    {
+                        SetShieldMarked(legacyItem, true);
+                        SelectedShield = legacyItem;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                ShieldMeBruh.Log.Warning($"Failed to migrate legacy shield data: {ex.Message}");
+            }
+        }
+
+        player.m_customData.Remove(LegacyPlayerDataKey);
+    }
+
+    public ItemDrop.ItemData FindMarkedShield(Player player)
+    {
+        if (player == null || player.GetInventory() == null)
+            return null;
+
+        EnsureLegacyDataMigrated(player);
+
+        Inventory inventory = player.GetInventory();
+        List<ItemDrop.ItemData> items = inventory.GetAllItems();
+        if (items == null || items.Count == 0)
+        {
+            SelectedShield = null;
+            return null;
+        }
+
+        ItemDrop.ItemData primaryMarked = null;
+        if (SelectedShield != null && IsMarkedShield(SelectedShield) && inventory.ContainsItem(SelectedShield))
+        {
+            primaryMarked = SelectedShield;
+        }
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            ItemDrop.ItemData candidate = items[i];
+            if (!IsMarkedShield(candidate))
+                continue;
+
+            if (primaryMarked == null)
+            {
+                primaryMarked = candidate;
+            }
+            else if (candidate != primaryMarked)
+            {
+                SetShieldMarked(candidate, false);
+            }
+        }
+
+        SelectedShield = primaryMarked;
+        return primaryMarked;
+    }
+
+    public void UnmarkItemOnRemoval(ItemDrop.ItemData item)
+    {
+        if (item == null)
+            return;
+
+        SetShieldMarked(item, false);
+
+        if (Player.m_localPlayer != null && Player.m_localPlayer.m_customData != null)
+        {
+            Player.m_localPlayer.m_customData.Remove(LegacyPlayerDataKey);
+        }
+
+        if (SelectedShield == item)
+        {
+            DisableShieldImage(CurrentElement);
+            CurrentElement = null;
+            SelectedShield = null;
+        }
+    }
+
+    public void UpdateGridElements(InventoryGrid grid)
+    {
+        if (grid == null || grid.m_inventory == null || grid.m_elements == null)
+            return;
+
+        Player player = Player.m_localPlayer;
+        if (player == null || grid.m_inventory != player.GetInventory())
+            return;
+
+        _activeInstance = grid;
+        ItemDrop.ItemData markedShield = FindMarkedShield(player);
+        bool featureEnabled = EnableAutoShield == null || EnableAutoShield.Value;
+        FeatureInitialized = featureEnabled;
+
+        InventoryElement matchedElement = null;
+
+        for (int i = 0; i < grid.m_elements.Count; i++)
+        {
+            InventoryElement element = grid.m_elements[i];
+            if (element == null || element.gameObject == null)
+                continue;
+
+            bool isMarkedSlot = markedShield != null &&
+                                markedShield.m_gridPos.x == element.Position.x &&
+                                markedShield.m_gridPos.y == element.Position.y;
+
+            if (isMarkedSlot)
+            {
+                matchedElement = element;
+                Image shieldImage = GetShield(element);
+                if (shieldImage != null && shieldImage.enabled != featureEnabled)
+                {
+                    shieldImage.enabled = featureEnabled;
+                }
+            }
+            else
+            {
+                DisableShieldImage(element);
+            }
+        }
+
+        CurrentElement = matchedElement;
     }
 
     private void RegisterConfigurationFile()
@@ -63,7 +257,7 @@ public class AutoShield
             new ConfigDescription(
                 "When enabled, selected shield will automatically equip when a one handed weapon is equipped.",
                 null,
-                new ConfigurationManagerAttributes { Order = 1 }),ref EnableAutoShield);
+                new ConfigurationManagerAttributes { Order = 1 }), ref EnableAutoShield);
 
         if (EnableAutoShield != null)
         {
@@ -74,25 +268,26 @@ public class AutoShield
             new ConfigDescription(
                 "When enabled, when one handed weapon is unequipped, the marked equipped shield, will also unequip.",
                 null,
-                new ConfigurationManagerAttributes { Order = 1 }),ref EnableAutoUnequip);
+                new ConfigurationManagerAttributes { Order = 1 }), ref EnableAutoUnequip);
     }
-    
+
     public static Texture2D LoadImage(byte[] bytes)
     {
         Texture2D texture = new Texture2D(2, 2);
-    
-        MethodInfo loadImage = AccessTools.Method(typeof(ImageConversion), nameof(ImageConversion.LoadImage), new [] {typeof(Texture2D), typeof(byte[])});
-        bool isSuccess = (bool) loadImage.Invoke(null, new object[]{texture, bytes});
-    
+
+        MethodInfo loadImage = AccessTools.Method(typeof(ImageConversion), nameof(ImageConversion.LoadImage), new[] { typeof(Texture2D), typeof(byte[]) });
+        bool isSuccess = (bool)loadImage.Invoke(null, new object[] { texture, bytes });
+
         if (!isSuccess)
             throw new Exception("Failed to load image data into texture from byte array");
-    
+
         return texture;
     }
 
     public Sprite LoadSprite(string path, Rect size, Vector2? pivot = null, int units = 100)
     {
-        if (pivot == null) pivot = new Vector2(0.5f, 0.5f);
+        if (pivot == null)
+            pivot = new Vector2(0.5f, 0.5f);
 
         Assembly assembly = Assembly.GetExecutingAssembly();
         Stream imageStream = assembly.GetManifestResourceStream(path);
@@ -100,7 +295,8 @@ public class AutoShield
         byte[] imageData = ReadToEnd(imageStream);
         Texture2D texture = LoadImage(imageData);
 
-        if (texture == null) ShieldMeBruh.Log.Error("Missing Embedded Resource: " + path);
+        if (texture == null)
+            ShieldMeBruh.Log.Error("Missing Embedded Resource: " + path);
 
         return Sprite.Create(texture, size, pivot.Value, units, 0, SpriteMeshType.Tight);
     }
@@ -164,24 +360,41 @@ public class AutoShield
         return obj;
     }
 
-    public void OnMiddleClick(UIInputHandler middleClick)
+    private static void DisableShieldImage(InventoryElement element)
     {
-        if (!FeatureInitialized || Player.m_localPlayer == null || _activeInstance == null)
+        if (element == null || element.gameObject == null)
             return;
 
-        if (middleClick == null || middleClick.gameObject == null) return;
+        ShieldMeElementData data = element.GetComponent<ShieldMeElementData>();
+        if (data != null && data.ShieldImage != null && data.ShieldImage.enabled)
+        {
+            data.ShieldImage.enabled = false;
+        }
+    }
 
+    public void OnMiddleClick(UIInputHandler middleClick)
+    {
         Player player = Player.m_localPlayer;
+        InventoryGrid activeGrid = GetActiveInstance();
+        if (!FeatureInitialized || player == null || activeGrid == null || activeGrid.m_inventory == null)
+            return;
 
-        Vector2i buttonPos = _activeInstance.GetButtonPos(middleClick.gameObject);
+        if (activeGrid.m_inventory != player.GetInventory())
+            return;
+
+        if (middleClick == null || middleClick.gameObject == null)
+            return;
+
+        EnsureLegacyDataMigrated(player);
+
+        Vector2i buttonPos = activeGrid.GetButtonPos(middleClick.gameObject);
         ShieldMeBruh.Log.Debug($"Button Pressed on {buttonPos.x},{buttonPos.y}");
 
-        ItemDrop.ItemData itemAt = _activeInstance.m_inventory.GetItemAt(buttonPos.x, buttonPos.y);
+        ItemDrop.ItemData itemAt = activeGrid.m_inventory.GetItemAt(buttonPos.x, buttonPos.y);
+        if (itemAt == null || itemAt.m_shared == null)
+            return;
 
-        if (itemAt == null) return;
-
-        Vector2i targetVector = new Vector2i(buttonPos.x, buttonPos.y);
-        InventoryElement selectedElement = _activeInstance.GetElement(buttonPos.x, buttonPos.y, _activeInstance.m_width);
+        InventoryElement selectedElement = activeGrid.GetElement(buttonPos.x, buttonPos.y, activeGrid.m_width);
 
         if (itemAt.m_shared.m_itemType == ItemDrop.ItemData.ItemType.OneHandedWeapon)
         {
@@ -192,31 +405,23 @@ public class AutoShield
             return;
         }
 
-        if (itemAt.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Shield) return;
+        if (itemAt.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Shield)
+            return;
 
-        bool shieldEquipped = player.m_leftItem != null && player.m_leftItem.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
+        bool shieldEquipped = player.m_leftItem != null && player.m_leftItem.m_shared != null && player.m_leftItem.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
         ItemDrop.ItemData currentEquippedShield = shieldEquipped ? player.m_leftItem : null;
+        ItemDrop.ItemData existingMarked = FindMarkedShield(player);
 
-        if (CurrentElement == null)
+        if (existingMarked == itemAt)
         {
-            ApplyShieldToElement(selectedElement, itemAt, true);
-
-            if (shieldEquipped && currentEquippedShield != itemAt)
-            {
-                player.UnequipItem(currentEquippedShield);
-                player.EquipItem(itemAt);
-            }
-        }
-        else if (CurrentElement.Position == targetVector)
-        {
-            ResetCurrentSheildElement();
+            ResetCurrentSheildElement(selectedElement);
 
             if (shieldEquipped)
             {
                 player.UnequipItem(currentEquippedShield);
             }
         }
-        else if (CurrentElement.Position != targetVector)
+        else
         {
             ResetCurrentSheildElement();
             ApplyShieldToElement(selectedElement, itemAt, true);
@@ -235,19 +440,16 @@ public class AutoShield
             return;
 
         FeatureInitialized = EnableAutoShield.Value;
-        
+
         if (EnableAutoShield.Value)
         {
-            if (statusSetTo)
+            if (statusSetTo && Player.m_localPlayer != null)
             {
-                if (Player.m_localPlayer != null && Player.m_localPlayer.GetInventory() != null && CurrentElement != null && SelectedShield != null)
-                {
-                    ItemDrop.ItemData itemAt = Player.m_localPlayer.GetInventory().GetItemAt(CurrentElement.Position.x, CurrentElement.Position.y);
-
-                    if (itemAt != SelectedShield)
-                        statusSetTo = false;
-                }
+                ItemDrop.ItemData markedShield = FindMarkedShield(Player.m_localPlayer);
+                if (markedShield == null)
+                    statusSetTo = false;
             }
+
             if (CurrentElement != null)
             {
                 Image shieldImg = GetShield(CurrentElement);
@@ -256,102 +458,109 @@ public class AutoShield
             }
         }
     }
-    
+
     public void SetEnabledStatus()
     {
         if (EnableAutoShield == null)
             return;
 
         FeatureInitialized = EnableAutoShield.Value;
-        
-        if (EnableAutoShield.Value)
-        {
-            if (CurrentElement != null)
-            {
-                Image shieldImg = GetShield(CurrentElement);
-                if (shieldImg != null)
-                    shieldImg.enabled = true;
-            }
-            return;
-        }
 
         if (CurrentElement != null)
         {
             Image shieldImg = GetShield(CurrentElement);
             if (shieldImg != null)
-                shieldImg.enabled = false;
+                shieldImg.enabled = EnableAutoShield.Value;
         }
     }
 
     public void ResetCurrentSheildElement(InventoryElement selectedElement = null)
     {
-        if (CurrentElement != null && selectedElement == null)
+        if (CurrentElement != null)
         {
-            Image shieldImg = GetShield(CurrentElement);
-            if (shieldImg != null)
-                shieldImg.enabled = false;
+            DisableShieldImage(CurrentElement);
         }
 
         if (selectedElement != null)
         {
-            Image selectedShieldImg = GetShield(selectedElement);
-            if (selectedShieldImg != null)
-                selectedShieldImg.enabled = false;
+            DisableShieldImage(selectedElement);
+        }
+
+        if (SelectedShield != null)
+        {
+            SetShieldMarked(SelectedShield, false);
+        }
+
+        if (Player.m_localPlayer != null)
+        {
+            Inventory inventory = Player.m_localPlayer.GetInventory();
+            if (inventory != null)
+            {
+                List<ItemDrop.ItemData> items = inventory.GetAllItems();
+                if (items != null)
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        if (IsMarkedShield(items[i]))
+                        {
+                            SetShieldMarked(items[i], false);
+                        }
+                    }
+                }
+            }
+
+            if (Player.m_localPlayer.m_customData != null)
+            {
+                Player.m_localPlayer.m_customData.Remove(LegacyPlayerDataKey);
+            }
         }
 
         CurrentElement = null;
         SelectedShield = null;
-
-        AutoShieldSaveData savedData = new AutoShieldSaveData
-        {
-            SavedElement = new Vector2i(-1, -1)
-        };
-        SaveShieldSaveData(savedData);
     }
 
     public void ApplyShieldToElement(InventoryElement selectedElement, ItemDrop.ItemData itemAt, bool allowReset = false)
     {
-        if (selectedElement == null || itemAt == null || itemAt.m_shared == null || itemAt.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Shield)
-            return;
-        
-        Image img = GetShield(selectedElement);
-        if (img == null)
+        if (itemAt == null || itemAt.m_shared == null || itemAt.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Shield)
             return;
 
-        img.enabled = true;
-
-        if (CurrentElement == null)
+        if (Player.m_localPlayer != null && Player.m_localPlayer.GetInventory() != null)
         {
-            CurrentElement = selectedElement;
-            SelectedShield = itemAt;
-        }
-        else
-        {
-            if ((CurrentElement.Position == selectedElement.Position && allowReset) || selectedElement.Position.x < 0 ||
-                selectedElement.Position.y < 0)
+            List<ItemDrop.ItemData> items = Player.m_localPlayer.GetInventory().GetAllItems();
+            if (items != null)
             {
-                Image currentShieldImg = GetShield(CurrentElement);
-                if (currentShieldImg != null)
-                    currentShieldImg.enabled = false;
-                CurrentElement = null;
-                SelectedShield = null;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    ItemDrop.ItemData candidate = items[i];
+                    if (candidate != itemAt && IsMarkedShield(candidate))
+                    {
+                        SetShieldMarked(candidate, false);
+                    }
+                }
             }
-            else
+
+            if (Player.m_localPlayer.m_customData != null)
             {
-                CurrentElement = selectedElement;
-                SelectedShield = itemAt;
+                Player.m_localPlayer.m_customData.Remove(LegacyPlayerDataKey);
             }
         }
 
-        Vector2i saveVector = new Vector2i(-1, -1);
+        if (CurrentElement != null && CurrentElement != selectedElement)
+        {
+            DisableShieldImage(CurrentElement);
+        }
 
-        if (CurrentElement != null) saveVector = new Vector2i(CurrentElement.Position.x, CurrentElement.Position.y);
+        SetShieldMarked(itemAt, true);
+        SelectedShield = itemAt;
+        CurrentElement = selectedElement;
 
-        AutoShieldSaveData savedData = new AutoShieldSaveData();
-        savedData.SavedElement = saveVector;
+        if (selectedElement != null)
+        {
+            Image img = GetShield(selectedElement);
+            if (img != null)
+                img.enabled = true;
+        }
 
-        SaveShieldSaveData(savedData);
-        
         SetEnabledStatus();
     }
 
@@ -381,8 +590,8 @@ public class AutoShield
     {
         if (DeathEvent.DeathInProgress)
             return;
-        
-        ShieldMeBruh.Log.Debug($"Resetting Player Context");
+
+        ShieldMeBruh.Log.Debug("Resetting Player Context");
         _activeInstance = null;
         CurrentElement = null;
         SelectedShield = null;
@@ -390,15 +599,20 @@ public class AutoShield
 
     public AutoShieldSaveData GetShieldSaveData()
     {
-        AutoShieldSaveData outputData = new AutoShieldSaveData()
+        AutoShieldSaveData outputData = new AutoShieldSaveData
         {
             SavedElement = new Vector2i(-1, -1)
         };
 
-        if (Player.m_localPlayer != null && Player.m_localPlayer.m_customData.ContainsKey("vapok.mods.shieldmebruh"))
+        if (Player.m_localPlayer != null)
         {
-            outputData = _yamlDeserializer.Deserialize<AutoShieldSaveData>(
-                Player.m_localPlayer.m_customData["vapok.mods.shieldmebruh"]);
+            ItemDrop.ItemData markedShield = FindMarkedShield(Player.m_localPlayer);
+            if (markedShield != null)
+            {
+                outputData.SavedElement = markedShield.m_gridPos;
+                outputData.ItemName = markedShield.m_shared != null ? markedShield.m_shared.m_name : null;
+                return outputData;
+            }
         }
 
         return outputData;
@@ -406,17 +620,23 @@ public class AutoShield
 
     public void SaveShieldSaveData(AutoShieldSaveData savedData)
     {
-        if (Player.m_localPlayer == null)
+        if (Player.m_localPlayer == null || Player.m_localPlayer.GetInventory() == null || savedData == null)
             return;
 
-        string yaml = _yamlSerializer.Serialize(savedData);
+        if (savedData.SavedElement.x < 0 || savedData.SavedElement.y < 0)
+        {
+            ResetCurrentSheildElement();
+            return;
+        }
 
-        if (Player.m_localPlayer.m_customData.ContainsKey("vapok.mods.shieldmebruh"))
-            Player.m_localPlayer.m_customData["vapok.mods.shieldmebruh"] = yaml;
-        else
-            Player.m_localPlayer.m_customData.Add("vapok.mods.shieldmebruh", yaml);
+        ItemDrop.ItemData target = Player.m_localPlayer.GetInventory().GetItemAt(savedData.SavedElement.x, savedData.SavedElement.y);
+        if (target != null && target.m_shared != null && target.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield)
+        {
+            SetShieldMarked(target, true);
+            SelectedShield = target;
+        }
     }
-    
+
     public static class ResetEvent
     {
         public static void PerformReset(Player player)
@@ -426,7 +646,7 @@ public class AutoShield
 
             if (Player.m_localPlayer == null || player == null || player != Player.m_localPlayer)
                 return;
-            
+
             try
             {
                 if (player.m_rightItem != null)

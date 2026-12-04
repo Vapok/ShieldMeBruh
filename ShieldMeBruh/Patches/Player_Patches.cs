@@ -13,8 +13,8 @@ public static class Player_Patches
             if (Jotunn.Managers.GUIManager.IsHeadless() || __instance == null || __instance != Player.m_localPlayer)
                 return;
 
+            InventoryGrid_Patches.InventoryGridUpdateGuiPatch.ResetInitializedElement();
             AutoShield.ResetEvent.PerformReset(__instance);
         }
     }
-
 }

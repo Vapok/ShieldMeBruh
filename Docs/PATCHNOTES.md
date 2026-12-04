@@ -1,3 +1,17 @@
+# 2.1.10 - Marked Shield Persistence & Upgrade Fixes
+* **Item-Bound Shield Persistence & Legacy Save Migration (`Features/AutoShield.cs`)**:
+  * Migrated marked shield tracking from fragile `(x, y)` grid slot coordinates in `Player.m_customData["vapok.mods.shieldmebruh"]` to per-item `ItemDrop.ItemData.m_customData["vapok.mods.shieldmebruh.selected"]`, resolving GitHub issue [#16](https://github.com/Vapok/ShieldMeBruh/issues/16).
+  * Added `EnsureLegacyDataMigrated` to automatically migrate existing character save entries to `ItemData.m_customData` on load and clean up the legacy key.
+  * Added `FindMarkedShield` enforcing a strict single-marked-shield invariant across `Player.m_localPlayer.GetInventory()`, and `UpdateGridElements` to synchronize shield badge state dynamically without instantiating `Image` components on unmarked slots.
+* **Player-Inventory Reference Isolation (`Patches/MoveProtection.cs`)**:
+  * Replaced string `"Inventory"` name comparisons and `(x, y)` coordinate collisions in `MoveItemPatch` and `MoveItemToThisPatch` with reference equality checks against `Player.m_localPlayer.GetInventory()`, preventing container-to-container moves from resetting the player's marked shield.
+  * Added re-entrant `_internalPlayerMoveDepth` guards (`Prefix` + `Finalizer`) on intra-player `Inventory.MoveItemToThis` and `InventoryGrid.DropItem` swaps so `Inventory.AddItem` cloning and `RemoveItem` cleanup preserve `ItemData.m_customData`.
+  * Added `UnmarkItemOnRemoval` hooks across outbound `MoveItemToThis`, `Inventory.RemoveItem`, `Inventory.RemoveOneItem`, `ItemStand.UpdateAttach`, and `ArmorStand.UpdateAttach` so shields explicitly removed from player inventory outside of death clear their mark cleanly.
+* **Station Upgrade, Tombstone & UI Hot-Path Hardening (`Patches/InventoryGui_Patches.cs`, `Patches/DeathEvent.cs`, `Patches/InventoryGrid_Patches.cs`, `Patches/Humanoid_Patches.cs`, `Patches/Player_Patches.cs`)**:
+  * Added `DoCraftingPatch` (`Prefix`, `Postfix`, `Finalizer`) on `InventoryGui.DoCrafting` to carry marked-shield and weapon-exclusion `m_customData` across item upgrades when `DoCrafting` replaces the source `ItemData`.
+  * Wrapped `Player.OnDeath` with `Prefix` and `Finalizer` in `DeathEvent.cs` so tombstone transfers retain `m_customData` across shifted recovery slots without leaking `DeathInProgress`.
+  * Replaced per-frame `__instance.name` C++ string allocations in `InventoryGridUpdateGuiPatch` with direct `InventoryGui.instance.m_playerGrid` reference comparison and bound element tracking.
+
 # 2.1.9 - Store Packaging & Dependency Alignment
 * **Dual-Flavor Store Build Pipeline**:
   * Updated internalized dependency `Vapok.Valheim.Common` to `3.1032.2`.

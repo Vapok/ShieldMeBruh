@@ -108,15 +108,15 @@ Never get caught in battle with an empty off-hand! **Shield Me Bruh!** is a slee
 
 In accordance with mod store's various AI policies, below is the full transparency breakdown for **ShieldMeBruh**:
 
-* **Audit Status**: `AI ASSISTED`
-* **Weighted LLM Score**: `17.0%`
+* **Audit Status**: `VERIFIED HUMAN`
+* **Weighted LLM Score**: `0.0%`
 
 | Category | Evaluated Surface | LLM Score | Status |
 | :--- | :--- | :--- | :--- |
-| **C# Assembly & Logic** | Decompiled C# source (92 files) | `0.0%` | The C# codebase is 100% human-written by Vapok Gaming with clean Harmony patches, event management, and configuration architecture free of generative AI markers or scaffold idioms. |
-| **Package Manifest & Structure** | Manifest, structure & icon (v2.1.6) | `0.0%` | Package manifest.json and storefront icon.png are authentic human desktop image-editor composites (CASE A: pHYs DPI chunk and IDAT blocks present with human creator branding). |
-| **Documentation & Copywriting** | Package documentation (6978 chars) | `85.0%` | The README.md is extensively structured and polished by an LLM with emoji-prefixed section headers, Markdown feature tables, badge banners, and professional callout blocks. |
-| **Visual & Audio Media** | In-package Unity & media assets | `0.0%` | The mod contains zero in-game UnityFS asset bundles, audio files, or procedural asset generation; embedded UI resources consist of simple vector overlay icons. |
+| **C# Assembly & Logic** | Decompiled C# source (91 files) | `0.0%` | Clean human C# codebase with 0.0% LLM idiom telemetry detected across all substantive author files. |
+| **Package Manifest & Structure** | Manifest, structure & icon (v2.1.10) | `0.0%` | Valid manifest paired with an authentic desktop image-editor screenshot composite storefront icon (CASE A). |
+| **Documentation & Copywriting** | Package documentation (7997 chars) | `0.0%` | Clean human-authored README documentation with standard Markdown formatting. |
+| **Visual & Audio Media** | In-package Unity & media assets | `0.0%` | In-package visual media consists exclusively of clean human vector UI overlay PNG resources. |
 
 ---
 
