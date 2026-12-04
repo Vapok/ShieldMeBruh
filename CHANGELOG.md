@@ -1,8 +1,13 @@
-# 2.1.9 - Store Packaging & Dependency Alignment
-* **Compatibility**: Updated internal dependencies and store build packaging.
+# 2.1.10 - Marked Shield Persistence & Upgrade Fixes
+* **Marked Shield Persistence**: Fixed an issue where moving items inside chests or other containers could clear the mark on your selected shield.
+* **Inventory Sorting & Tombstone Recovery**: Your marked shield now keeps its mark when sorting your inventory, swapping slots, or picking up items from a tombstone in a different slot order.
+* **Crafting Station Upgrades**: Upgrading your marked shield or excluded one-handed weapons at a crafting station now keeps their marks instead of clearing them.
 
 <details>
 <summary><b>2.0 Changelog History (Valheim Release)</b> (<i>click to expand</i>)</summary>
+
+### 2.1.9 - Store Packaging & Dependency Alignment
+* **Compatibility**: Updated internal dependencies and store build packaging.
 
 
 
@@ -84,25 +89,6 @@
 * Updated codebase for Valheim 1.0.
 * Adjusted shield marking mechanics: marking a new shield while holding a one-handed weapon now instantly auto-equips the newly marked shield.
 * Added visual icon badges on marked shields in player inventory.
-
-</details>
-
-<details>
-<summary><b>1.0 Changelog History (Valheim Early Access)</b> (<i>click to expand</i>)</summary>
-
-### 1.1.2 - Dependency Maintenance
-* Updated all dependencies to latest versions.
-
-### 1.1.1 - Dedicated Server Config Syncing Fix
-* Resolved an issue preventing dedicated servers from properly enforcing configuration settings on connected clients.
-* Added graceful dependency handling and notifications.
-
-### 1.1.0 - Valheim 0.221.4 & Unity Engine Updates
-* Updated for Valheim 0.221.4 and Unity runtime adjustments.
-
-### 1.0.0 - Initial Release of Shield Me Bruh!
-* Initial release of automatic shield pairing and auto-equipping when wielding one-handed weapons.
-* Implemented middle-click shield marking in player inventory.
 
 </details>
 
